@@ -1,0 +1,1895 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>梦境追猎 - Nightmare Hunt</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #0a0a0f;
+            font-family: 'Courier New', monospace;
+            overflow: hidden;
+            user-select: none;
+        }
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #gameCanvas {
+            border: 3px solid #2a1a3a;
+            box-shadow: 0 0 50px rgba(138, 43, 226, 0.3), inset 0 0 100px rgba(0, 0, 0, 0.8);
+        }
+        #uiOverlay {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+        }
+        #startScreen, #gameOverScreen, #tutorialScreen {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(5, 5, 10, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            pointer-events: auto;
+        }
+        .screenTitle {
+            font-size: 48px;
+            color: #8a2be2;
+            text-shadow: 0 0 20px #8a2be2, 0 0 40px #4a0080;
+            margin-bottom: 20px;
+            animation: flicker 3s infinite;
+        }
+        .screenSubtitle {
+            font-size: 18px;
+            color: #666;
+            margin-bottom: 40px;
+            text-align: center;
+            line-height: 1.8;
+        }
+        .menuBtn {
+            padding: 15px 40px;
+            font-size: 18px;
+            font-family: 'Courier New', monospace;
+            background: transparent;
+            border: 2px solid #8a2be2;
+            color: #b87aff;
+            cursor: pointer;
+            margin: 10px;
+            transition: all 0.3s;
+            pointer-events: auto;
+        }
+        .menuBtn:hover {
+            background: #8a2be2;
+            color: #fff;
+            box-shadow: 0 0 30px #8a2be2;
+        }
+        .roleSelect {
+            display: flex;
+            gap: 30px;
+            margin: 30px 0;
+        }
+        .roleCard {
+            padding: 30px;
+            border: 2px solid #333;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-align: center;
+            min-width: 200px;
+        }
+        .roleCard:hover, .roleCard.selected {
+            border-color: #8a2be2;
+            box-shadow: 0 0 20px rgba(138, 43, 226, 0.5);
+        }
+        .roleCard h3 { color: #8a2be2; margin-bottom: 10px; }
+        .roleCard p { color: #888; font-size: 14px; line-height: 1.6; }
+        #hud {
+            position: absolute;
+            top: 10px; left: 10px; right: 10px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+        }
+        .hudPanel {
+            background: rgba(10, 10, 20, 0.85);
+            border: 1px solid #333;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        .statBar {
+            width: 200px;
+            height: 20px;
+            background: #1a1a2a;
+            border: 1px solid #333;
+            margin: 5px 0;
+            position: relative;
+            overflow: hidden;
+        }
+        .statFill { height: 100%; transition: width 0.3s; }
+        .fearFill { background: linear-gradient(90deg, #ff4444, #ff0000); }
+        .sanityFill { background: linear-gradient(90deg, #4488ff, #0066ff); }
+        .statLabel { color: #aaa; font-size: 12px; margin-top: 8px; }
+        .statValue {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff; font-size: 12px;
+            text-shadow: 0 0 5px #000;
+        }
+        #skillBar {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            pointer-events: none;
+        }
+        .skillSlot {
+            width: 60px; height: 60px;
+            background: rgba(10, 10, 20, 0.9);
+            border: 2px solid #444;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+        .skillSlot.ready {
+            border-color: #8a2be2;
+            box-shadow: 0 0 10px rgba(138, 43, 226, 0.5);
+        }
+        .skillIcon { font-size: 24px; }
+        .skillKey {
+            position: absolute;
+            bottom: 2px; right: 5px;
+            font-size: 10px; color: #888;
+        }
+        .skillCooldown {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #fff; font-size: 14px;
+        }
+        #minimap {
+            position: absolute;
+            top: 10px; right: 10px;
+            width: 150px; height: 150px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid #333;
+        }
+        #messageLog {
+            position: absolute;
+            bottom: 100px; left: 10px;
+            width: 300px; max-height: 150px;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        .logMessage {
+            color: #888; font-size: 12px;
+            padding: 3px 0;
+            animation: fadeIn 0.3s;
+        }
+        .logMessage.warning { color: #ff6666; }
+        .logMessage.info { color: #66aaff; }
+        .logMessage.success { color: #66ff66; }
+        @keyframes flicker {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+            75% { opacity: 0.95; }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .hidden { display: none !important; }
+        #tutorialContent {
+            max-width: 600px;
+            text-align: left;
+            color: #aaa;
+            line-height: 1.8;
+        }
+        #tutorialContent h3 { color: #8a2be2; margin: 15px 0 10px; }
+        #tutorialContent ul { margin-left: 20px; }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="1000" height="700"></canvas>
+        <div id="uiOverlay">
+            <div id="hud">
+                <div class="hudPanel">
+                    <div id="playerRole" style="color: #8a2be2; margin-bottom: 10px;"></div>
+                    <div class="statLabel" id="fearLabel">恐惧值</div>
+                    <div class="statBar">
+                        <div class="statFill fearFill" id="fearBar" style="width: 100%"></div>
+                        <div class="statValue" id="fearValue">100/100</div>
+                    </div>
+                    <div class="statLabel" id="sanityLabel">理智值</div>
+                    <div class="statBar">
+                        <div class="statFill sanityFill" id="sanityBar" style="width: 100%"></div>
+                        <div class="statValue" id="sanityValue">100/100</div>
+                    </div>
+                </div>
+                <div class="hudPanel">
+                    <div id="gameStatus" style="color: #aaa; font-size: 14px;"></div>
+                </div>
+            </div>
+            <div id="minimap">
+                <canvas id="minimapCanvas" width="150" height="150"></canvas>
+            </div>
+            <div id="skillBar"></div>
+            <div id="messageLog"></div>
+        </div>
+        <div id="startScreen">
+            <h1 class="screenTitle">梦境追猎</h1>
+            <p class="screenSubtitle">在诡谲的梦境中，追捕与逃亡的心理对抗</p>
+            <div class="roleSelect">
+                <div class="roleCard" id="monsterCard" onclick="selectRole('monster')">
+                    <h3>心魔</h3>
+                    <p>利用恐惧技能追捕所有求生者<br><br>
+                    WASD移动 | 1-3技能<br>
+                    左键点击攻击</p>
+                </div>
+                <div class="roleCard" id="survivorCard" onclick="selectRole('survivor')">
+                    <h3>求生者</h3>
+                    <p>解开谜题，收集物品，逃离梦境<br><br>
+                    WASD移动 | E交互<br>
+                    空格键使用物品</p>
+                </div>
+            </div>
+            <button class="menuBtn" id="startBtn" onclick="startGame()">开始游戏</button>
+            <button class="menuBtn" onclick="showTutorial()">游戏说明</button>
+        </div>
+        <div id="tutorialScreen" class="hidden">
+            <h1 class="screenTitle" style="font-size: 36px;">游戏说明</h1>
+            <div id="tutorialContent">
+                <h3>游戏目标</h3>
+                <p><strong>心魔：</strong>在求生者解开所有谜题并逃离之前，淘汰所有求生者。</p>
+                <p><strong>求生者：</strong>解开梦境中的3个逻辑谜题，收集关键物品，找到出口逃离。</p>
+                <h3>资源系统</h3>
+                <ul>
+                    <li><strong>恐惧值（心魔）：</strong>使用技能消耗恐惧值，随时间缓慢恢复</li>
+                    <li><strong>理智值（求生者）：</strong>被心魔攻击或长时间处于恐惧状态会降低。理智值归零则陷入疯狂，被淘汰</li>
+                </ul>
+                <h3>心魔技能</h3>
+                <ul>
+                    <li><strong>梦魇突袭（1键）：</strong>短距离冲刺，碰到求生者造成伤害</li>
+                    <li><strong>恐惧领域（2键）：</strong>在周围生成恐惧区域，降低范围内求生者理智</li>
+                    <li><strong>梦境感知（3键）：</strong>短暂时间内可以看到所有求生者的位置</li>
+                </ul>
+                <h3>求生者技能</h3>
+                <ul>
+                    <li><strong>冷静（1键）：</strong>消耗物品恢复部分理智值</li>
+                    <li><strong>隐匿（2键）：</strong>短暂隐身，躲避心魔感知</li>
+                </ul>
+            </div>
+            <button class="menuBtn" onclick="hideTutorial()" style="margin-top: 30px;">返回</button>
+        </div>
+        <div id="gameOverScreen" class="hidden">
+            <h1 class="screenTitle" id="gameOverTitle">游戏结束</h1>
+            <p class="screenSubtitle" id="gameOverSubtitle"></p>
+            <button class="menuBtn" onclick="restartGame()">再来一局</button>
+            <button class="menuBtn" onclick="backToMenu()">返回菜单</button>
+        </div>
+    </div>
+
+    <script>
+        const CONFIG = {
+            TILE_SIZE: 50,
+            PLAYER_SPEED: 3,
+            AI_SPEED: 2,
+            FEAR_REGEN: 0.5,
+            SANITY_DECAY: 0.02,
+            ATTACK_COOLDOWN: 1000,
+            PUZZLE_COUNT: 3,
+            SURVIVOR_COUNT: 3
+        };
+
+        let gameState = {
+            running: false,
+            playerRole: null,
+            selectedRole: null,
+            map: null,
+            player: null,
+            aiEntities: [],
+            puzzles: [],
+            items: [],
+            effects: [],
+            screenFlash: { active: false, color: 'rgba(255,0,0,0.3)', timer: 0 },
+            hitFeedback: { targetX: 0, targetY: 0, active: false, timer: 0 },
+            puzzlesSolved: 0,
+            survivorsEliminated: 0,
+            exitActive: false,
+            exitPosition: null
+        };
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimapCanvas');
+        const minimapCtx = minimapCanvas.getContext('2d');
+        const keys = {};
+        const mouse = { x: 0, y: 0, clicked: false };
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function generateMap(width, height) {
+            const map = [];
+            for (let y = 0; y < height; y++) {
+                map[y] = [];
+                for (let x = 0; x < width; x++) {
+                    map[y][x] = 1;
+                }
+            }
+
+            function carvePassage(cx, cy) {
+                map[cy][cx] = 0;
+                const directions = [[0, -2], [0, 2], [-2, 0], [2, 0]];
+                shuffleArray(directions);
+                
+                for (let [dx, dy] of directions) {
+                    const nx = cx + dx;
+                    const ny = cy + dy;
+                    if (nx > 0 && nx < width - 1 && ny > 0 && ny < height - 1 && map[ny][nx] === 1) {
+                        map[cy + dy/2][cx + dx/2] = 0;
+                        carvePassage(nx, ny);
+                    }
+                }
+            }
+
+            carvePassage(1, 1);
+
+            for (let i = 0; i < 20; i++) {
+                const x = Math.floor(Math.random() * (width - 4)) + 2;
+                const y = Math.floor(Math.random() * (height - 4)) + 2;
+                map[y][x] = 0;
+            }
+
+            for (let i = 0; i < 15; i++) {
+                const x = Math.floor(Math.random() * (width - 4)) + 2;
+                const y = Math.floor(Math.random() * (height - 4)) + 2;
+                if (map[y][x] === 0 && Math.random() > 0.5) {
+                    map[y][x] = 2;
+                }
+            }
+
+            return map;
+        }
+
+        class Entity {
+            constructor(x, y, isPlayer = false) {
+                this.x = x;
+                this.y = y;
+                this.vx = 0;
+                this.vy = 0;
+                this.width = 40;
+                this.height = 40;
+                this.isPlayer = isPlayer;
+                this.animFrame = 0;
+                this.animTimer = 0;
+                this.facing = 'right';
+            }
+
+            move(map) {
+                const newX = this.x + this.vx;
+                const newY = this.y + this.vy;
+
+                if (!this.checkCollision(newX, this.y, map)) this.x = newX;
+                if (!this.checkCollision(this.x, newY, map)) this.y = newY;
+
+                if (this.vx > 0) this.facing = 'right';
+                else if (this.vx < 0) this.facing = 'left';
+
+                this.animTimer++;
+                if (this.animTimer > 10) {
+                    this.animTimer = 0;
+                    this.animFrame = (this.animFrame + 1) % 4;
+                }
+            }
+
+            checkCollision(x, y, map) {
+                const left = Math.floor(x / CONFIG.TILE_SIZE);
+                const right = Math.floor((x + this.width) / CONFIG.TILE_SIZE);
+                const top = Math.floor(y / CONFIG.TILE_SIZE);
+                const bottom = Math.floor((y + this.height) / CONFIG.TILE_SIZE);
+
+                for (let ty = top; ty <= bottom; ty++) {
+                    for (let tx = left; tx <= right; tx++) {
+                        if (ty < 0 || ty >= map.length || tx < 0 || tx >= map[0].length) return true;
+                        if (map[ty][tx] === 1) return true;
+                    }
+                }
+                return false;
+            }
+
+            getCenterX() { return this.x + this.width / 2; }
+            getCenterY() { return this.y + this.height / 2; }
+        }
+
+        class Survivor extends Entity {
+            constructor(x, y, isPlayer = false) {
+                super(x, y, isPlayer);
+                this.sanity = 100;
+                this.maxSanity = 100;
+                this.eliminated = false;
+                this.invisible = false;
+                this.invisibleTimer = 0;
+                this.investigating = false;
+                this.investigateTimer = 0;
+                this.currentPuzzle = null;
+                this.items = [];
+                this.isHit = false;
+                this.hitTimer = 0;
+                this.skills = {
+                    calm: { cooldown: 0, maxCooldown: 300 },
+                    hide: { cooldown: 0, maxCooldown: 480 }
+                };
+            }
+
+            update(map, monster, puzzles, items, exitActive, exitPosition) {
+                if (this.eliminated) return;
+
+                if (this.isHit) {
+                    this.hitTimer--;
+                    if (this.hitTimer <= 0) {
+                        this.isHit = false;
+                    }
+                }
+
+                if (this.invisible) {
+                    this.invisibleTimer--;
+                    if (this.invisibleTimer <= 0) this.invisible = false;
+                }
+
+                for (let key in this.skills) {
+                    if (this.skills[key].cooldown > 0) this.skills[key].cooldown--;
+                }
+
+                const distToMonster = Math.hypot(monster.getCenterX() - this.getCenterX(),
+                                                  monster.getCenterY() - this.getCenterY());
+                
+                if (distToMonster < 150 && !this.invisible) {
+                    this.sanity -= CONFIG.SANITY_DECAY * 3;
+                }
+
+                if (this.sanity <= 0) {
+                    this.eliminated = true;
+                    this.sanity = 0;
+                    addMessage('一名求生者陷入疯狂，被淘汰了！', 'warning');
+                    gameState.survivorsEliminated++;
+                }
+
+                if (this.investigating) {
+                    this.investigateTimer--;
+                    if (this.investigateTimer <= 0) this.investigating = false;
+                    return;
+                }
+
+                if (this.isPlayer) {
+                    this.vx = 0;
+                    this.vy = 0;
+                    if (keys['w'] || keys['W'] || keys['ArrowUp']) this.vy = -CONFIG.PLAYER_SPEED;
+                    if (keys['s'] || keys['S'] || keys['ArrowDown']) this.vy = CONFIG.PLAYER_SPEED;
+                    if (keys['a'] || keys['A'] || keys['ArrowLeft']) this.vx = -CONFIG.PLAYER_SPEED;
+                    if (keys['d'] || keys['D'] || keys['ArrowRight']) this.vx = CONFIG.PLAYER_SPEED;
+
+                    if (this.vx !== 0 && this.vy !== 0) {
+                        this.vx *= 0.707;
+                        this.vy *= 0.707;
+                    }
+                } else {
+                    this.updateAI(map, monster, puzzles, items, exitActive, exitPosition);
+                }
+
+                this.move(map);
+
+                for (let i = items.length - 1; i >= 0; i--) {
+                    if (this.checkItemPickup(items[i])) {
+                        this.items.push(items[i]);
+                        items.splice(i, 1);
+                        addMessage('获得物品！', 'success');
+                    }
+                }
+            }
+
+            updateAI(map, monster, puzzles, items, exitActive, exitPosition) {
+                const distToMonster = Math.hypot(monster.x - this.x, monster.y - this.y);
+                
+                if (distToMonster < 200 && !this.invisible) {
+                    const dx = this.x - monster.x;
+                    const dy = this.y - monster.y;
+                    const dist = Math.hypot(dx, dy);
+                    
+                    if (distToMonster < 100 && this.skills.hide.cooldown <= 0) {
+                        this.useHide();
+                    }
+                    
+                    const fleeTarget = {
+                        x: this.getCenterX() + (dx / dist) * 200,
+                        y: this.getCenterY() + (dy / dist) * 200
+                    };
+                    
+                    const path = this.findPath(map, fleeTarget);
+                    
+                    if (path && path.length > 1) {
+                        this.moveAlongPath(path);
+                    } else {
+                        const directions = [
+                            {dx: 1, dy: 0},
+                            {dx: -1, dy: 0},
+                            {dx: 0, dy: 1},
+                            {dx: 0, dy: -1}
+                        ];
+                        
+                        let bestDir = null;
+                        let bestDist = -1;
+                        
+                        for (let dir of directions) {
+                            const testX = this.x + dir.dx * CONFIG.TILE_SIZE;
+                            const testY = this.y + dir.dy * CONFIG.TILE_SIZE;
+                            
+                            if (!this.checkCollision(testX, testY, map)) {
+                                const newDist = Math.hypot(
+                                    testX - monster.x,
+                                    testY - monster.y
+                                );
+                                if (newDist > bestDist) {
+                                    bestDist = newDist;
+                                    bestDir = dir;
+                                }
+                            }
+                        }
+                        
+                        if (bestDir) {
+                            this.vx = bestDir.dx * CONFIG.AI_SPEED;
+                            this.vy = bestDir.dy * CONFIG.AI_SPEED;
+                        } else {
+                            this.vx = 0;
+                            this.vy = 0;
+                        }
+                    }
+                    return;
+                }
+
+                if (exitActive && exitPosition) {
+                    const distToExit = Math.hypot(exitPosition.x - this.x, exitPosition.y - this.y);
+                    if (distToExit < 50) {
+                        this.eliminated = true;
+                        addMessage('一名求生者逃离了梦境！', 'success');
+                        return;
+                    }
+                    
+                    const path = this.findPath(map, {x: exitPosition.x, y: exitPosition.y});
+                    if (path && path.length > 1) {
+                        this.moveAlongPath(path);
+                        return;
+                    }
+                }
+
+                let targetPuzzle = null;
+                for (let puzzle of puzzles) {
+                    if (!puzzle.solved) {
+                        targetPuzzle = puzzle;
+                        break;
+                    }
+                }
+
+                if (targetPuzzle) {
+                    const distToPuzzle = Math.hypot(
+                        targetPuzzle.x * CONFIG.TILE_SIZE - this.x,
+                        targetPuzzle.y * CONFIG.TILE_SIZE - this.y
+                    );
+
+                    if (distToPuzzle < 60) {
+                        if (!this.investigating) {
+                            this.investigating = true;
+                            this.investigateTimer = 180;
+                            this.currentPuzzle = targetPuzzle;
+                            this.vx = 0;
+                            this.vy = 0;
+                            
+                            setTimeout(() => {
+                                if (this.currentPuzzle && !this.currentPuzzle.solved) {
+                                    this.solvePuzzle(this.currentPuzzle);
+                                }
+                            }, 3000);
+                        }
+                        return;
+                    }
+
+                    const path = this.findPath(map, {
+                        x: targetPuzzle.x * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2,
+                        y: targetPuzzle.y * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2
+                    });
+                    if (path && path.length > 1) {
+                        this.moveAlongPath(path);
+                        return;
+                    }
+                }
+
+                if (items.length > 0) {
+                    const targetItem = items[0];
+                    const distToItem = Math.hypot(targetItem.x - this.x, targetItem.y - this.y);
+                    
+                    if (distToItem < 40) return;
+
+                    const path = this.findPath(map, targetItem);
+                    if (path && path.length > 1) {
+                        this.moveAlongPath(path);
+                        return;
+                    }
+                }
+
+                this.vx = (Math.random() - 0.5) * CONFIG.AI_SPEED;
+                this.vy = (Math.random() - 0.5) * CONFIG.AI_SPEED;
+            }
+
+            findPath(map, target) {
+                const startX = Math.floor(this.getCenterX() / CONFIG.TILE_SIZE);
+                const startY = Math.floor(this.getCenterY() / CONFIG.TILE_SIZE);
+                const endX = Math.floor((typeof target.x === 'number' ? target.x : target.getCenterX()) / CONFIG.TILE_SIZE);
+                const endY = Math.floor((typeof target.y === 'number' ? target.y : target.getCenterY()) / CONFIG.TILE_SIZE);
+
+                const openSet = [{x: startX, y: startY, g: 0, h: 0, f: 0, parent: null}];
+                const closedSet = new Set();
+
+                while (openSet.length > 0) {
+                    let current = openSet.reduce((min, node) => node.f < min.f ? node : min);
+                    
+                    if (current.x === endX && current.y === endY) {
+                        const path = [];
+                        while (current) {
+                            path.unshift({x: current.x, y: current.y});
+                            current = current.parent;
+                        }
+                        return path;
+                    }
+
+                    openSet.splice(openSet.indexOf(current), 1);
+                    closedSet.add(`${current.x},${current.y}`);
+
+                    const neighbors = [
+                        {x: current.x - 1, y: current.y},
+                        {x: current.x + 1, y: current.y},
+                        {x: current.x, y: current.y - 1},
+                        {x: current.x, y: current.y + 1}
+                    ];
+
+                    for (let neighbor of neighbors) {
+                        if (neighbor.x < 0 || neighbor.y < 0 || 
+                            neighbor.y >= map.length || neighbor.x >= map[0].length) continue;
+                        if (map[neighbor.y][neighbor.x] === 1) continue;
+                        if (closedSet.has(`${neighbor.x},${neighbor.y}`)) continue;
+
+                        const g = current.g + 1;
+                        const h = Math.abs(neighbor.x - endX) + Math.abs(neighbor.y - endY);
+                        const f = g + h;
+
+                        const existing = openSet.find(n => n.x === neighbor.x && n.y === neighbor.y);
+                        if (!existing || g < existing.g) {
+                            if (existing) {
+                                existing.g = g;
+                                existing.f = f;
+                                existing.parent = current;
+                            } else {
+                                openSet.push({x: neighbor.x, y: neighbor.y, g, h, f, parent: current});
+                            }
+                        }
+                    }
+
+                    if (closedSet.size > 100) break;
+                }
+                return null;
+            }
+
+            moveAlongPath(path) {
+                if (!path || path.length < 2) return;
+                
+                const nextTile = path[1];
+                const targetX = nextTile.x * CONFIG.TILE_SIZE;
+                const targetY = nextTile.y * CONFIG.TILE_SIZE;
+                
+                this.vx = 0;
+                this.vy = 0;
+                
+                if (this.x < targetX - 5) this.vx = CONFIG.AI_SPEED;
+                else if (this.x > targetX + 5) this.vx = -CONFIG.AI_SPEED;
+                else this.x = targetX;
+                
+                if (this.y < targetY - 5) this.vy = CONFIG.AI_SPEED;
+                else if (this.y > targetY + 5) this.vy = -CONFIG.AI_SPEED;
+                else this.y = targetY;
+            }
+
+            solvePuzzle(puzzle) {
+                if (puzzle.solved) return;
+                puzzle.solved = true;
+                gameState.puzzlesSolved++;
+                addMessage(`谜题已解开！(${gameState.puzzlesSolved}/${CONFIG.PUZZLE_COUNT})`, 'success');
+                
+                if (gameState.puzzlesSolved >= CONFIG.PUZZLE_COUNT) {
+                    gameState.exitActive = true;
+                    addMessage('所有谜题已解开！出口已开启！', 'info');
+                }
+                
+                this.currentPuzzle = null;
+            }
+
+            checkItemPickup(item) {
+                return Math.abs(item.x - this.x) < 40 && Math.abs(item.y - this.y) < 40;
+            }
+
+            useCalm() {
+                if (this.skills.calm.cooldown > 0) return;
+                if (this.items.length > 0) {
+                    this.items.pop();
+                    this.sanity = Math.min(this.maxSanity, this.sanity + 30);
+                    this.skills.calm.cooldown = this.skills.calm.maxCooldown;
+                    addMessage('使用冷静，恢复了理智！', 'info');
+                }
+            }
+
+            useHide() {
+                if (this.skills.hide.cooldown > 0) return;
+                this.invisible = true;
+                this.invisibleTimer = 180;
+                this.skills.hide.cooldown = this.skills.hide.maxCooldown;
+                addMessage('进入隐匿状态！', 'info');
+            }
+
+            draw(ctx, offsetX = 0, offsetY = 0) {
+                if (this.eliminated) return;
+
+                const drawX = this.x - offsetX;
+                const drawY = this.y - offsetY;
+
+                ctx.save();
+                
+                if (this.invisible) ctx.globalAlpha = 0.3;
+
+                if (this.isHit) {
+                    ctx.fillStyle = `rgba(255, 0, 0, ${0.3 + Math.sin(this.hitTimer * 0.5) * 0.2})`;
+                    ctx.beginPath();
+                    ctx.arc(drawX + this.width/2, drawY + this.height/2, 
+                           this.width/2 + 10, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    ctx.strokeStyle = '#ff0000';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(drawX + this.width/2, drawY + this.height/2, 
+                           this.width/2 + 5 + Math.sin(this.hitTimer * 0.8) * 3, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                ctx.fillStyle = '#1a3a5c';
+                ctx.beginPath();
+                ctx.ellipse(drawX + this.width/2, drawY + this.height * 0.85, 
+                           this.width/3, this.height/6, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                const bodyGradient = ctx.createLinearGradient(drawX, drawY, drawX, drawY + this.height);
+                bodyGradient.addColorStop(0, '#4a9eff');
+                bodyGradient.addColorStop(1, '#2060a0');
+                ctx.fillStyle = bodyGradient;
+
+                ctx.beginPath();
+                ctx.arc(drawX + this.width/2, drawY + this.height/2, this.width/2 - 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                const eyeY = drawY + this.height * 0.35;
+                const eyeOffset = this.width * 0.2;
+                
+                ctx.fillStyle = '#ffffff';
+                const leftEyeX = this.facing === 'left' ? drawX + eyeOffset - 3 : drawX + eyeOffset;
+                const rightEyeX = this.facing === 'left' ? drawX + this.width - eyeOffset - 3 : drawX + this.width - eyeOffset;
+                
+                ctx.beginPath();
+                ctx.arc(leftEyeX, eyeY, 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(rightEyeX, eyeY, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#1a1a3a';
+                ctx.beginPath();
+                ctx.arc(leftEyeX, eyeY, 2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(rightEyeX, eyeY, 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (this.investigating) {
+                    ctx.strokeStyle = '#4a9eff';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(drawX + this.width/2, drawY + this.height/2, 
+                           this.width/2 + 10 + Math.sin(Date.now() / 200) * 5, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                if (this.sanity < 30) {
+                    ctx.strokeStyle = `rgba(255, 0, 0, ${0.5 + Math.sin(Date.now() / 100) * 0.3})`;
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(drawX + this.width/2, drawY + this.height/2, this.width/2 + 5, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class Puzzle {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.solved = false;
+                this.type = ['math', 'sequence', 'memory'][Math.floor(Math.random() * 3)];
+                this.generatePuzzle();
+            }
+
+            generatePuzzle() {
+                switch (this.type) {
+                    case 'math':
+                        const a = Math.floor(Math.random() * 50) + 10;
+                        const b = Math.floor(Math.random() * 30) + 5;
+                        const ops = ['+', '-', '*'];
+                        const op = ops[Math.floor(Math.random() * ops.length)];
+                        this.question = `${a} ${op} ${b} = ?`;
+                        switch (op) {
+                            case '+': this.answer = a + b; break;
+                            case '-': this.answer = a - b; break;
+                            case '*': this.answer = a * b; break;
+                        }
+                        break;
+                    case 'sequence':
+                        const start = Math.floor(Math.random() * 10) + 1;
+                        const diff = Math.floor(Math.random() * 5) + 2;
+                        this.sequence = [];
+                        for (let i = 0; i < 5; i++) {
+                            this.sequence.push(start + diff * i);
+                        }
+                        this.answer = start + diff * 5;
+                        this.question = `序列: ${this.sequence.join(', ')}, ?`;
+                        break;
+                    case 'memory':
+                        const symbols = ['◆', '●', '▲', '■', '★'];
+                        this.symbolSequence = [];
+                        for (let i = 0; i < 4; i++) {
+                            this.symbolSequence.push(symbols[Math.floor(Math.random() * symbols.length)]);
+                        }
+                        this.question = `记住: ${this.symbolSequence.join(' ')}`;
+                        this.answer = this.symbolSequence;
+                        break;
+                }
+            }
+
+            draw(ctx, offsetX = 0, offsetY = 0) {
+                const drawX = this.x * CONFIG.TILE_SIZE - offsetX;
+                const drawY = this.y * CONFIG.TILE_SIZE - offsetY;
+
+                if (this.solved) {
+                    ctx.fillStyle = 'rgba(0, 255, 100, 0.2)';
+                } else {
+                    ctx.fillStyle = `rgba(74, 158, 255, ${0.2 + Math.sin(Date.now() / 300) * 0.1})`;
+                }
+                
+                ctx.beginPath();
+                ctx.arc(drawX + CONFIG.TILE_SIZE/2, drawY + CONFIG.TILE_SIZE/2, 
+                       CONFIG.TILE_SIZE/2 - 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = this.solved ? '#00ff64' : '#4a9eff';
+                ctx.font = '20px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(this.solved ? '✓' : '?', 
+                            drawX + CONFIG.TILE_SIZE/2, drawY + CONFIG.TILE_SIZE/2 + 7);
+            }
+        }
+
+        class Item {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.type = ['calm', 'speed', 'shield'][Math.floor(Math.random() * 3)];
+                this.name = this.type === 'calm' ? '镇静剂' : this.type === 'speed' ? '加速药剂' : '防护符';
+            }
+
+            draw(ctx, offsetX = 0, offsetY = 0) {
+                const drawX = this.x - offsetX;
+                const drawY = this.y - offsetY;
+                const floatY = Math.sin(Date.now() / 300) * 5;
+
+                ctx.shadowColor = this.type === 'calm' ? '#4a9eff' : 
+                                 this.type === 'speed' ? '#ffaa00' : '#ff44ff';
+                ctx.shadowBlur = 10;
+
+                ctx.fillStyle = this.type === 'calm' ? '#4a9eff' : 
+                               this.type === 'speed' ? '#ffaa00' : '#ff44ff';
+                
+                ctx.font = '24px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(this.type === 'calm' ? '💊' : this.type === 'speed' ? '⚡' : '🛡️',
+                            drawX + 15, drawY + 15 + floatY);
+
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        class Monster extends Entity {
+            constructor(x, y, isPlayer = false) {
+                super(x, y, isPlayer);
+                this.fear = 100;
+                this.maxFear = 100;
+                this.attackCooldown = 0;
+                this.skills = {
+                    dash: { cooldown: 0, maxCooldown: 180, cost: 20, active: false },
+                    fearField: { cooldown: 0, maxCooldown: 300, cost: 30, active: false, duration: 0 },
+                    sense: { cooldown: 0, maxCooldown: 600, cost: 25, active: false, duration: 0 }
+                };
+                this.dashVx = 0;
+                this.dashVy = 0;
+                this.dashDuration = 0;
+            }
+
+            update(map, survivors) {
+                this.fear = Math.min(this.maxFear, this.fear + CONFIG.FEAR_REGEN * 0.1);
+
+                for (let key in this.skills) {
+                    if (this.skills[key].cooldown > 0) this.skills[key].cooldown--;
+                    if (this.skills[key].duration !== undefined && this.skills[key].duration > 0) {
+                        this.skills[key].duration--;
+                        if (this.skills[key].duration <= 0) this.skills[key].active = false;
+                    }
+                }
+
+                if (this.dashDuration > 0) {
+                    this.dashDuration--;
+                    this.vx = this.dashVx;
+                    this.vy = this.dashVy;
+                } else if (this.skills.dash.active) {
+                    this.skills.dash.active = false;
+                }
+
+                if (this.attackCooldown > 0) this.attackCooldown--;
+
+                if (this.isPlayer) {
+                    if (!this.skills.dash.active) {
+                        this.vx = 0;
+                        this.vy = 0;
+                        if (keys['w'] || keys['W'] || keys['ArrowUp']) this.vy = -CONFIG.PLAYER_SPEED;
+                        if (keys['s'] || keys['S'] || keys['ArrowDown']) this.vy = CONFIG.PLAYER_SPEED;
+                        if (keys['a'] || keys['A'] || keys['ArrowLeft']) this.vx = -CONFIG.PLAYER_SPEED;
+                        if (keys['d'] || keys['D'] || keys['ArrowRight']) this.vx = CONFIG.PLAYER_SPEED;
+
+                        if (this.vx !== 0 && this.vy !== 0) {
+                            this.vx *= 0.707;
+                            this.vy *= 0.707;
+                        }
+                    }
+                } else {
+                    this.updateAI(map, survivors);
+                }
+
+                this.move(map);
+
+                if (this.skills.fearField.active) {
+                    const range = 200;
+                    for (let survivor of survivors) {
+                        if (!survivor.eliminated) {
+                            const dist = Math.hypot(survivor.getCenterX() - this.getCenterX(), 
+                                                    survivor.getCenterY() - this.getCenterY());
+                            if (dist < range) survivor.sanity -= 0.3;
+                        }
+                    }
+                }
+            }
+
+            updateAI(map, survivors) {
+                let target = null;
+                let minDist = Infinity;
+
+                for (let survivor of survivors) {
+                    if (!survivor.eliminated) {
+                        const dist = Math.hypot(survivor.x - this.x, survivor.y - this.y);
+                        if (dist < minDist) {
+                            minDist = dist;
+                            target = survivor;
+                        }
+                    }
+                }
+
+                if (target) {
+                    this.vx = 0;
+                    this.vy = 0;
+                    
+                    const path = this.findPath(map, target);
+                    if (path && path.length > 1) {
+                        const nextTile = path[1];
+                        const targetX = nextTile.x * CONFIG.TILE_SIZE;
+                        const targetY = nextTile.y * CONFIG.TILE_SIZE;
+                        
+                        if (this.x < targetX - 5) this.vx = CONFIG.AI_SPEED;
+                        else if (this.x > targetX + 5) this.vx = -CONFIG.AI_SPEED;
+                        else this.x = targetX;
+                        
+                        if (this.y < targetY - 5) this.vy = CONFIG.AI_SPEED;
+                        else if (this.y > targetY + 5) this.vy = -CONFIG.AI_SPEED;
+                        else this.y = targetY;
+                    }
+
+                    if (minDist < 80 && this.attackCooldown <= 0) {
+                        this.attack(target);
+                    }
+
+                    if (minDist > 150 && this.skills.dash.cooldown <= 0 && this.fear >= 20) {
+                        this.useDash(target);
+                    }
+
+                    if (minDist < 200 && this.skills.fearField.cooldown <= 0 && this.fear >= 30) {
+                        this.useFearField();
+                    }
+                } else {
+                    this.vx = (Math.random() - 0.5) * CONFIG.AI_SPEED;
+                    this.vy = (Math.random() - 0.5) * CONFIG.AI_SPEED;
+                }
+            }
+
+            findPath(map, target) {
+                const startX = Math.floor(this.getCenterX() / CONFIG.TILE_SIZE);
+                const startY = Math.floor(this.getCenterY() / CONFIG.TILE_SIZE);
+                const endX = Math.floor(target.getCenterX() / CONFIG.TILE_SIZE);
+                const endY = Math.floor(target.getCenterY() / CONFIG.TILE_SIZE);
+
+                const openSet = [{x: startX, y: startY, g: 0, h: 0, f: 0, parent: null}];
+                const closedSet = new Set();
+
+                while (openSet.length > 0) {
+                    let current = openSet.reduce((min, node) => node.f < min.f ? node : min);
+                    
+                    if (current.x === endX && current.y === endY) {
+                        const path = [];
+                        while (current) {
+                            path.unshift({x: current.x, y: current.y});
+                            current = current.parent;
+                        }
+                        return path;
+                    }
+
+                    openSet.splice(openSet.indexOf(current), 1);
+                    closedSet.add(`${current.x},${current.y}`);
+
+                    const neighbors = [
+                        {x: current.x - 1, y: current.y},
+                        {x: current.x + 1, y: current.y},
+                        {x: current.x, y: current.y - 1},
+                        {x: current.x, y: current.y + 1}
+                    ];
+
+                    for (let neighbor of neighbors) {
+                        if (neighbor.x < 0 || neighbor.y < 0 || 
+                            neighbor.y >= map.length || neighbor.x >= map[0].length) continue;
+                        if (map[neighbor.y][neighbor.x] === 1) continue;
+                        if (closedSet.has(`${neighbor.x},${neighbor.y}`)) continue;
+
+                        const g = current.g + 1;
+                        const h = Math.abs(neighbor.x - endX) + Math.abs(neighbor.y - endY);
+                        const f = g + h;
+
+                        const existing = openSet.find(n => n.x === neighbor.x && n.y === neighbor.y);
+                        if (!existing || g < existing.g) {
+                            if (existing) {
+                                existing.g = g;
+                                existing.f = f;
+                                existing.parent = current;
+                            } else {
+                                openSet.push({x: neighbor.x, y: neighbor.y, g, h, f, parent: current});
+                            }
+                        }
+                    }
+
+                    if (closedSet.size > 100) break;
+                }
+                return null;
+            }
+
+            attack(target) {
+                if (this.attackCooldown > 0) return;
+                target.sanity -= 25;
+                target.isHit = true;
+                target.hitTimer = 30;
+                this.attackCooldown = CONFIG.ATTACK_COOLDOWN / 16;
+                
+                gameState.screenFlash = {
+                    active: true,
+                    color: gameState.playerRole === 'survivor' ? 'rgba(255,0,0,0.4)' : 'rgba(255,100,100,0.2)',
+                    timer: 20
+                };
+                
+                gameState.hitFeedback = {
+                    targetX: target.getCenterX(),
+                    targetY: target.getCenterY(),
+                    active: true,
+                    timer: 30
+                };
+                
+                addMessage('心魔攻击了求生者！', 'warning');
+            }
+
+            useDash(target) {
+                if (this.skills.dash.cooldown > 0 || this.fear < this.skills.dash.cost) return;
+                
+                const dx = target.getCenterX() - this.getCenterX();
+                const dy = target.getCenterY() - this.getCenterY();
+                const dist = Math.hypot(dx, dy);
+                
+                if (dist > 0) {
+                    this.dashVx = (dx / dist) * CONFIG.PLAYER_SPEED * 3;
+                    this.dashVy = (dy / dist) * CONFIG.PLAYER_SPEED * 3;
+                    this.dashDuration = 20;
+                    this.skills.dash.active = true;
+                    this.skills.dash.cooldown = this.skills.dash.maxCooldown;
+                    this.fear -= this.skills.dash.cost;
+                    addMessage('梦魇突袭！', 'info');
+                }
+            }
+
+            useFearField() {
+                if (this.skills.fearField.cooldown > 0 || this.fear < this.skills.fearField.cost) return;
+                
+                this.skills.fearField.active = true;
+                this.skills.fearField.duration = 180;
+                this.skills.fearField.cooldown = this.skills.fearField.maxCooldown;
+                this.fear -= this.skills.fearField.cost;
+                addMessage('恐惧领域展开！', 'warning');
+            }
+
+            useSense() {
+                if (this.skills.sense.cooldown > 0 || this.fear < this.skills.sense.cost) return;
+                
+                this.skills.sense.active = true;
+                this.skills.sense.duration = 300;
+                this.skills.sense.cooldown = this.skills.sense.maxCooldown;
+                this.fear -= this.skills.sense.cost;
+                addMessage('梦境感知激活！', 'info');
+            }
+
+            draw(ctx, offsetX = 0, offsetY = 0) {
+                const drawX = this.x - offsetX;
+                const drawY = this.y - offsetY;
+
+                if (this.skills.fearField.active) {
+                    ctx.beginPath();
+                    ctx.arc(drawX + this.width/2, drawY + this.height/2, 200, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(255, 0, 0, ${0.1 + Math.sin(Date.now() / 200) * 0.05})`;
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = '#2a0040';
+                ctx.beginPath();
+                ctx.ellipse(drawX + this.width/2, drawY + this.height * 0.8, 
+                           this.width/2, this.height/4, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                const bodyGradient = ctx.createRadialGradient(
+                    drawX + this.width/2, drawY + this.height/2, 0,
+                    drawX + this.width/2, drawY + this.height/2, this.width
+                );
+                bodyGradient.addColorStop(0, '#4a0080');
+                bodyGradient.addColorStop(1, '#1a0030');
+                ctx.fillStyle = bodyGradient;
+
+                ctx.beginPath();
+                ctx.arc(drawX + this.width/2, drawY + this.height/2, this.width/2, 0, Math.PI * 2);
+                ctx.fill();
+
+                const eyeY = drawY + this.height * 0.35;
+                const eyeOffset = this.width * 0.2;
+                
+                ctx.fillStyle = '#ff0040';
+                ctx.shadowColor = '#ff0040';
+                ctx.shadowBlur = 10;
+                
+                const leftEyeX = this.facing === 'left' ? drawX + eyeOffset - 3 : drawX + eyeOffset;
+                const rightEyeX = this.facing === 'left' ? drawX + this.width - eyeOffset - 3 : drawX + this.width - eyeOffset;
+                
+                ctx.beginPath();
+                ctx.arc(leftEyeX, eyeY, 5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(rightEyeX, eyeY, 5, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.shadowBlur = 0;
+
+                if (this.dashDuration > 0) {
+                    for (let i = 0; i < 5; i++) {
+                        ctx.fillStyle = `rgba(138, 43, 226, ${0.3 - i * 0.05})`;
+                        ctx.beginPath();
+                        ctx.arc(drawX + this.width/2 - this.dashVx * (i + 1) * 2,
+                               drawY + this.height/2 - this.dashVy * (i + 1) * 2,
+                               this.width/2 - i * 3, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+        }
+
+        function initGame() {
+            gameState.map = generateMap(20, 14);
+
+            const emptyTiles = [];
+            for (let y = 0; y < gameState.map.length; y++) {
+                for (let x = 0; x < gameState.map[0].length; x++) {
+                    if (gameState.map[y][x] === 0) {
+                        emptyTiles.push({x, y});
+                    }
+                }
+            }
+
+            shuffleArray(emptyTiles);
+            const spawnPoints = emptyTiles.splice(0, 5);
+
+            if (gameState.playerRole === 'monster') {
+                gameState.player = new Monster(
+                    spawnPoints[0].x * CONFIG.TILE_SIZE + 5,
+                    spawnPoints[0].y * CONFIG.TILE_SIZE + 5,
+                    true
+                );
+
+                for (let i = 1; i <= CONFIG.SURVIVOR_COUNT && i < spawnPoints.length; i++) {
+                    gameState.aiEntities.push(new Survivor(
+                        spawnPoints[i].x * CONFIG.TILE_SIZE + 5,
+                        spawnPoints[i].y * CONFIG.TILE_SIZE + 5,
+                        false
+                    ));
+                }
+            } else {
+                gameState.player = new Survivor(
+                    spawnPoints[0].x * CONFIG.TILE_SIZE + 5,
+                    spawnPoints[0].y * CONFIG.TILE_SIZE + 5,
+                    true
+                );
+
+                const monsterIdx = 1;
+                const monster = new Monster(
+                    spawnPoints[monsterIdx].x * CONFIG.TILE_SIZE + 5,
+                    spawnPoints[monsterIdx].y * CONFIG.TILE_SIZE + 5,
+                    false
+                );
+                gameState.aiEntities.push(monster);
+
+                for (let i = 2; i <= CONFIG.SURVIVOR_COUNT && i < spawnPoints.length; i++) {
+                    gameState.aiEntities.push(new Survivor(
+                        spawnPoints[i].x * CONFIG.TILE_SIZE + 5,
+                        spawnPoints[i].y * CONFIG.TILE_SIZE + 5,
+                        false
+                    ));
+                }
+            }
+
+            gameState.puzzles = [];
+            const puzzleTiles = emptyTiles.splice(0, CONFIG.PUZZLE_COUNT);
+            for (let tile of puzzleTiles) {
+                gameState.puzzles.push(new Puzzle(tile.x, tile.y));
+            }
+
+            gameState.items = [];
+            const itemTiles = emptyTiles.splice(0, 8);
+            for (let tile of itemTiles) {
+                gameState.items.push(new Item(
+                    tile.x * CONFIG.TILE_SIZE + 10,
+                    tile.y * CONFIG.TILE_SIZE + 10
+                ));
+            }
+
+            const exitTile = emptyTiles[emptyTiles.length - 1];
+            gameState.exitPosition = {
+                x: exitTile.x * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2,
+                y: exitTile.y * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2
+            };
+            gameState.exitActive = false;
+
+            gameState.puzzlesSolved = 0;
+            gameState.survivorsEliminated = 0;
+            gameState.running = true;
+
+            updateHUD();
+            updateSkillBar();
+            clearMessages();
+            addMessage('游戏开始！', 'info');
+        }
+
+        function update() {
+            if (!gameState.running) return;
+
+            const survivors = gameState.playerRole === 'monster' 
+                ? gameState.aiEntities 
+                : [gameState.player, ...gameState.aiEntities.filter(e => e instanceof Survivor)];
+            
+            const monster = gameState.playerRole === 'monster'
+                ? gameState.player
+                : gameState.aiEntities.find(e => e instanceof Monster);
+
+            if (gameState.playerRole === 'monster') {
+                gameState.player.update(gameState.map, survivors);
+            } else {
+                gameState.player.update(
+                    gameState.map, 
+                    monster,
+                    gameState.puzzles,
+                    gameState.items,
+                    gameState.exitActive,
+                    gameState.exitPosition
+                );
+            }
+
+            for (let entity of gameState.aiEntities) {
+                if (entity instanceof Monster) {
+                    entity.update(gameState.map, survivors);
+                } else if (entity instanceof Survivor && !entity.eliminated) {
+                    entity.update(
+                        gameState.map,
+                        monster,
+                        gameState.puzzles,
+                        gameState.items,
+                        gameState.exitActive,
+                        gameState.exitPosition
+                    );
+                }
+            }
+
+            if (gameState.screenFlash.active) {
+                gameState.screenFlash.timer--;
+                if (gameState.screenFlash.timer <= 0) {
+                    gameState.screenFlash.active = false;
+                }
+            }
+
+            if (gameState.hitFeedback.active) {
+                gameState.hitFeedback.timer--;
+                if (gameState.hitFeedback.timer <= 0) {
+                    gameState.hitFeedback.active = false;
+                }
+            }
+
+            gameState.nearbyPuzzle = null;
+            if (gameState.playerRole === 'survivor' && gameState.player && !gameState.player.eliminated) {
+                for (let puzzle of gameState.puzzles) {
+                    if (!puzzle.solved) {
+                        const dist = Math.hypot(
+                            puzzle.x * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2 - gameState.player.getCenterX(),
+                            puzzle.y * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2 - gameState.player.getCenterY()
+                        );
+                        if (dist < 80) {
+                            gameState.nearbyPuzzle = puzzle;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (gameState.playerRole === 'monster') {
+                const allSurvivorsEliminated = gameState.aiEntities.every(e => e.eliminated);
+                if (allSurvivorsEliminated) {
+                    endGame('monster');
+                }
+            } else {
+                const playerEliminated = gameState.player.eliminated;
+                const allAiSurvivorsEliminated = gameState.aiEntities
+                    .filter(e => e instanceof Survivor)
+                    .every(e => e.eliminated);
+                
+                if (playerEliminated && allAiSurvivorsEliminated) {
+                    endGame('monster');
+                }
+                
+                if (gameState.exitActive && !gameState.player.eliminated) {
+                    const distToExit = Math.hypot(
+                        gameState.player.getCenterX() - gameState.exitPosition.x,
+                        gameState.player.getCenterY() - gameState.exitPosition.y
+                    );
+                    if (distToExit < 50) {
+                        endGame('survivor');
+                    }
+                }
+            }
+
+            updateHUD();
+            updateSkillBar();
+        }
+
+        function render() {
+            ctx.fillStyle = '#0a0a15';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (!gameState.map) return;
+
+            let offsetX = 0, offsetY = 0;
+            if (gameState.player) {
+                offsetX = gameState.player.getCenterX() - canvas.width / 2;
+                offsetY = gameState.player.getCenterY() - canvas.height / 2;
+                
+                const mapWidth = gameState.map[0].length * CONFIG.TILE_SIZE;
+                const mapHeight = gameState.map.length * CONFIG.TILE_SIZE;
+                offsetX = Math.max(0, Math.min(offsetX, mapWidth - canvas.width));
+                offsetY = Math.max(0, Math.min(offsetY, mapHeight - canvas.height));
+            }
+
+            for (let y = 0; y < gameState.map.length; y++) {
+                for (let x = 0; x < gameState.map[0].length; x++) {
+                    const tile = gameState.map[y][x];
+                    const drawX = x * CONFIG.TILE_SIZE - offsetX;
+                    const drawY = y * CONFIG.TILE_SIZE - offsetY;
+
+                    if (drawX < -CONFIG.TILE_SIZE || drawX > canvas.width ||
+                        drawY < -CONFIG.TILE_SIZE || drawY > canvas.height) continue;
+
+                    if (tile === 0) {
+                        ctx.fillStyle = '#1a1a2a';
+                        ctx.fillRect(drawX, drawY, CONFIG.TILE_SIZE, CONFIG.TILE_SIZE);
+                        ctx.fillStyle = '#151520';
+                        if ((x + y) % 2 === 0) {
+                            ctx.fillRect(drawX + 2, drawY + 2, CONFIG.TILE_SIZE - 4, CONFIG.TILE_SIZE - 4);
+                        }
+                    } else if (tile === 1) {
+                        const wallGradient = ctx.createLinearGradient(drawX, drawY, drawX, drawY + CONFIG.TILE_SIZE);
+                        wallGradient.addColorStop(0, '#2a2a4a');
+                        wallGradient.addColorStop(1, '#1a1a2a');
+                        ctx.fillStyle = wallGradient;
+                        ctx.fillRect(drawX, drawY, CONFIG.TILE_SIZE, CONFIG.TILE_SIZE);
+                        
+                        ctx.strokeStyle = '#3a3a5a';
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(drawX + 2, drawY + 2, CONFIG.TILE_SIZE - 4, CONFIG.TILE_SIZE / 2 - 3);
+                        ctx.strokeRect(drawX + 2, drawY + CONFIG.TILE_SIZE / 2 + 1, CONFIG.TILE_SIZE - 4, CONFIG.TILE_SIZE / 2 - 3);
+                    } else if (tile === 2) {
+                        ctx.fillStyle = '#1a1a2a';
+                        ctx.fillRect(drawX, drawY, CONFIG.TILE_SIZE, CONFIG.TILE_SIZE);
+                        ctx.fillStyle = '#2a1a3a';
+                        ctx.beginPath();
+                        ctx.arc(drawX + CONFIG.TILE_SIZE/2, drawY + CONFIG.TILE_SIZE/2, 
+                               CONFIG.TILE_SIZE/3, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+
+            if (gameState.exitPosition) {
+                const exitX = gameState.exitPosition.x - offsetX;
+                const exitY = gameState.exitPosition.y - offsetY;
+                
+                if (gameState.exitActive) {
+                    ctx.fillStyle = `rgba(100, 255, 100, ${0.3 + Math.sin(Date.now() / 200) * 0.2})`;
+                    ctx.beginPath();
+                    ctx.arc(exitX, exitY, 40, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#64ff64';
+                    ctx.font = 'bold 20px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('出口', exitX, exitY + 7);
+                } else {
+                    ctx.fillStyle = 'rgba(100, 100, 100, 0.3)';
+                    ctx.beginPath();
+                    ctx.arc(exitX, exitY, 30, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            for (let puzzle of gameState.puzzles) {
+                puzzle.draw(ctx, offsetX, offsetY);
+            }
+
+            for (let item of gameState.items) {
+                item.draw(ctx, offsetX, offsetY);
+            }
+
+            for (let entity of gameState.aiEntities) {
+                if (entity instanceof Survivor) {
+                    if (gameState.playerRole === 'monster') {
+                        const monster = gameState.player;
+                        if (entity.invisible && !monster.skills.sense.active) {
+                            continue;
+                        }
+                    }
+                }
+                entity.draw(ctx, offsetX, offsetY);
+            }
+
+            if (gameState.player) {
+                gameState.player.draw(ctx, offsetX, offsetY);
+            }
+
+            if (gameState.hitFeedback.active) {
+                const hfX = gameState.hitFeedback.targetX - offsetX;
+                const hfY = gameState.hitFeedback.targetY - offsetY;
+                const progress = 1 - gameState.hitFeedback.timer / 30;
+                
+                ctx.strokeStyle = `rgba(255, 100, 100, ${1 - progress})`;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(hfX, hfY, 30 + progress * 50, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            if (gameState.screenFlash.active) {
+                ctx.fillStyle = gameState.screenFlash.color;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            if (gameState.nearbyPuzzle) {
+                const px = gameState.nearbyPuzzle.x * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2 - offsetX;
+                const py = gameState.nearbyPuzzle.y * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2 - offsetY;
+                
+                ctx.fillStyle = `rgba(74, 158, 255, ${0.3 + Math.sin(Date.now() / 200) * 0.2})`;
+                ctx.beginPath();
+                ctx.arc(px, py, 50, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 16px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('按 E 解开谜题', canvas.width / 2, 80);
+            }
+
+            renderMinimap();
+        }
+
+        function renderMinimap() {
+            minimapCtx.fillStyle = '#0a0a15';
+            minimapCtx.fillRect(0, 0, 150, 150);
+
+            if (!gameState.map) return;
+
+            const scale = 150 / (gameState.map[0].length * CONFIG.TILE_SIZE);
+
+            for (let y = 0; y < gameState.map.length; y++) {
+                for (let x = 0; x < gameState.map[0].length; x++) {
+                    const tile = gameState.map[y][x];
+                    minimapCtx.fillStyle = tile === 1 ? '#333' : '#1a1a2a';
+                    minimapCtx.fillRect(
+                        x * CONFIG.TILE_SIZE * scale,
+                        y * CONFIG.TILE_SIZE * scale,
+                        CONFIG.TILE_SIZE * scale,
+                        CONFIG.TILE_SIZE * scale
+                    );
+                }
+            }
+
+            for (let puzzle of gameState.puzzles) {
+                minimapCtx.fillStyle = puzzle.solved ? '#00ff64' : '#4a9eff';
+                minimapCtx.beginPath();
+                minimapCtx.arc(
+                    (puzzle.x * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2) * scale,
+                    (puzzle.y * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2) * scale,
+                    4, 0, Math.PI * 2
+                );
+                minimapCtx.fill();
+            }
+
+            for (let entity of gameState.aiEntities) {
+                if (entity instanceof Monster) {
+                    minimapCtx.fillStyle = '#ff4444';
+                } else if (entity instanceof Survivor && !entity.eliminated) {
+                    if (gameState.playerRole === 'monster') {
+                        const monster = gameState.player;
+                        if (entity.invisible && !monster.skills.sense.active) {
+                            continue;
+                        }
+                    }
+                    minimapCtx.fillStyle = '#44aaff';
+                } else {
+                    continue;
+                }
+                minimapCtx.beginPath();
+                minimapCtx.arc(
+                    entity.getCenterX() * scale,
+                    entity.getCenterY() * scale,
+                    4, 0, Math.PI * 2
+                );
+                minimapCtx.fill();
+            }
+
+            if (gameState.player) {
+                minimapCtx.fillStyle = gameState.playerRole === 'monster' ? '#ff0000' : '#00ff00';
+                minimapCtx.beginPath();
+                minimapCtx.arc(
+                    gameState.player.getCenterX() * scale,
+                    gameState.player.getCenterY() * scale,
+                    5, 0, Math.PI * 2
+                );
+                minimapCtx.fill();
+            }
+
+            if (gameState.exitPosition) {
+                minimapCtx.fillStyle = gameState.exitActive ? '#64ff64' : '#666';
+                minimapCtx.beginPath();
+                minimapCtx.arc(
+                    gameState.exitPosition.x * scale,
+                    gameState.exitPosition.y * scale,
+                    4, 0, Math.PI * 2
+                );
+                minimapCtx.fill();
+            }
+        }
+
+        function updateHUD() {
+            if (!gameState.player) return;
+
+            document.getElementById('playerRole').textContent = 
+                gameState.playerRole === 'monster' ? '心魔' : '求生者';
+
+            if (gameState.playerRole === 'monster') {
+                document.getElementById('fearLabel').style.display = 'block';
+                document.getElementById('fearBar').parentElement.style.display = 'block';
+                document.getElementById('sanityLabel').style.display = 'none';
+                document.getElementById('sanityBar').parentElement.style.display = 'none';
+                
+                const fearPercent = (gameState.player.fear / gameState.player.maxFear) * 100;
+                document.getElementById('fearBar').style.width = fearPercent + '%';
+                document.getElementById('fearValue').textContent = 
+                    `${Math.floor(gameState.player.fear)}/${gameState.player.maxFear}`;
+            } else {
+                document.getElementById('fearLabel').style.display = 'none';
+                document.getElementById('fearBar').parentElement.style.display = 'none';
+                document.getElementById('sanityLabel').style.display = 'block';
+                document.getElementById('sanityBar').parentElement.style.display = 'block';
+                
+                const sanityPercent = (gameState.player.sanity / gameState.player.maxSanity) * 100;
+                document.getElementById('sanityBar').style.width = sanityPercent + '%';
+                document.getElementById('sanityValue').textContent = 
+                    `${Math.floor(gameState.player.sanity)}/${gameState.player.maxSanity}`;
+            }
+
+            const statusText = `谜题: ${gameState.puzzlesSolved}/${CONFIG.PUZZLE_COUNT}`;
+            document.getElementById('gameStatus').textContent = statusText;
+        }
+
+        function updateSkillBar() {
+            const skillBar = document.getElementById('skillBar');
+            skillBar.innerHTML = '';
+
+            if (gameState.playerRole === 'monster') {
+                const skills = [
+                    { key: '1', name: '梦魇突袭', icon: '⚡', skill: 'dash' },
+                    { key: '2', name: '恐惧领域', icon: '👁️', skill: 'fearField' },
+                    { key: '3', name: '梦境感知', icon: '🔍', skill: 'sense' }
+                ];
+
+                for (let skillData of skills) {
+                    const skill = gameState.player.skills[skillData.skill];
+                    const isReady = skill.cooldown <= 0 && gameState.player.fear >= skill.cost;
+                    
+                    const slot = document.createElement('div');
+                    slot.className = 'skillSlot' + (isReady ? ' ready' : '');
+                    slot.innerHTML = `
+                        <span class="skillIcon">${skillData.icon}</span>
+                        <span class="skillKey">${skillData.key}</span>
+                        ${skill.cooldown > 0 ? `<div class="skillCooldown">${Math.ceil(skill.cooldown / 60)}</div>` : ''}
+                    `;
+                    skillBar.appendChild(slot);
+                }
+            } else {
+                const skills = [
+                    { key: '1', name: '冷静', icon: '💊', skill: 'calm' },
+                    { key: '2', name: '隐匿', icon: '👻', skill: 'hide' }
+                ];
+
+                for (let skillData of skills) {
+                    const skill = gameState.player.skills[skillData.skill];
+                    const canUseCalm = skillData.skill === 'calm' ? 
+                        gameState.player.items.length > 0 : true;
+                    const isReady = skill.cooldown <= 0 && canUseCalm;
+                    
+                    const slot = document.createElement('div');
+                    slot.className = 'skillSlot' + (isReady ? ' ready' : '');
+                    slot.innerHTML = `
+                        <span class="skillIcon">${skillData.icon}</span>
+                        <span class="skillKey">${skillData.key}</span>
+                        ${skill.cooldown > 0 ? `<div class="skillCooldown">${Math.ceil(skill.cooldown / 60)}</div>` : ''}
+                    `;
+                    skillBar.appendChild(slot);
+                }
+            }
+        }
+
+        function addMessage(text, type = 'info') {
+            const log = document.getElementById('messageLog');
+            const msg = document.createElement('div');
+            msg.className = `logMessage ${type}`;
+            msg.textContent = text;
+            log.appendChild(msg);
+
+            while (log.children.length > 5) {
+                log.removeChild(log.firstChild);
+            }
+
+            setTimeout(() => {
+                if (msg.parentNode) {
+                    msg.style.opacity = '0';
+                    setTimeout(() => msg.parentNode && msg.parentNode.removeChild(msg), 300);
+                }
+            }, 5000);
+        }
+
+        function clearMessages() {
+            document.getElementById('messageLog').innerHTML = '';
+        }
+
+        function selectRole(role) {
+            gameState.selectedRole = role;
+            document.getElementById('monsterCard').classList.remove('selected');
+            document.getElementById('survivorCard').classList.remove('selected');
+            document.getElementById(role + 'Card').classList.add('selected');
+        }
+
+        function startGame() {
+            if (!gameState.selectedRole) {
+                alert('请先选择角色！');
+                return;
+            }
+
+            gameState.playerRole = gameState.selectedRole;
+            gameState.aiEntities = [];
+            
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            
+            initGame();
+        }
+
+        function endGame(winner) {
+            gameState.running = false;
+            
+            const title = document.getElementById('gameOverTitle');
+            const subtitle = document.getElementById('gameOverSubtitle');
+            
+            if (winner === 'monster') {
+                if (gameState.playerRole === 'monster') {
+                    title.textContent = '胜利！';
+                    title.style.color = '#ff4444';
+                    subtitle.textContent = '你成功淘汰了所有求生者，梦境将永远笼罩在你的恐惧之下...';
+                } else {
+                    title.textContent = '失败...';
+                    title.style.color = '#ff4444';
+                    subtitle.textContent = '心魔吞噬了一切，你再也无法从梦中醒来...';
+                }
+            } else {
+                if (gameState.playerRole === 'survivor') {
+                    title.textContent = '逃离成功！';
+                    title.style.color = '#64ff64';
+                    subtitle.textContent = '你解开了梦境的谜题，从无尽的噩梦中苏醒了！';
+                } else {
+                    title.textContent = '失败...';
+                    title.style.color = '#ff4444';
+                    subtitle.textContent = '求生者逃离了你的掌控，梦境已经破碎...';
+                }
+            }
+            
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+        }
+
+        function restartGame() {
+            gameState.aiEntities = [];
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            initGame();
+        }
+
+        function backToMenu() {
+            gameState.running = false;
+            gameState.aiEntities = [];
+            gameState.selectedRole = null;
+            document.getElementById('monsterCard').classList.remove('selected');
+            document.getElementById('survivorCard').classList.remove('selected');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            document.getElementById('startScreen').classList.remove('hidden');
+        }
+
+        function showTutorial() {
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('tutorialScreen').classList.remove('hidden');
+        }
+
+        function hideTutorial() {
+            document.getElementById('tutorialScreen').classList.add('hidden');
+            document.getElementById('startScreen').classList.remove('hidden');
+        }
+
+        document.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+            
+            if (!gameState.running || !gameState.player) return;
+
+            if (gameState.playerRole === 'monster') {
+                if (e.key === '1') {
+                    const survivors = gameState.aiEntities.filter(e => e instanceof Survivor && !e.eliminated);
+                    if (survivors.length > 0) {
+                        let nearest = survivors[0];
+                        let minDist = Math.hypot(nearest.x - gameState.player.x, nearest.y - gameState.player.y);
+                        for (let s of survivors) {
+                            const dist = Math.hypot(s.x - gameState.player.x, s.y - gameState.player.y);
+                            if (dist < minDist) {
+                                minDist = dist;
+                                nearest = s;
+                            }
+                        }
+                        gameState.player.useDash(nearest);
+                    }
+                }
+                if (e.key === '2') {
+                    gameState.player.useFearField();
+                }
+                if (e.key === '3') {
+                    gameState.player.useSense();
+                }
+            } else {
+                if (e.key === '1') {
+                    gameState.player.useCalm();
+                }
+                if (e.key === '2') {
+                    gameState.player.useHide();
+                }
+                if (e.key === 'e' || e.key === 'E') {
+                    if (gameState.nearbyPuzzle) {
+                        gameState.player.solvePuzzle(gameState.nearbyPuzzle);
+                        addMessage('正在解开谜题...', 'info');
+                    }
+                }
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouse.x = e.clientX - rect.left;
+            mouse.y = e.clientY - rect.top;
+        });
+
+        canvas.addEventListener('click', (e) => {
+            if (!gameState.running || gameState.playerRole !== 'monster') return;
+            
+            const survivors = gameState.aiEntities.filter(e => e instanceof Survivor && !e.eliminated);
+            for (let survivor of survivors) {
+                const dist = Math.hypot(
+                    survivor.getCenterX() - gameState.player.getCenterX(),
+                    survivor.getCenterY() - gameState.player.getCenterY()
+                );
+                if (dist < 80) {
+                    gameState.player.attack(survivor);
+                    break;
+                }
+            }
+        });
+
+        function gameLoop() {
+            update();
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
