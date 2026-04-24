@@ -309,6 +309,8 @@
             puzzles: [],
             items: [],
             effects: [],
+            screenFlash: { active: false, color: 'rgba(255,0,0,0.3)', timer: 0 },
+            hitFeedback: { targetX: 0, targetY: 0, active: false, timer: 0 },
             puzzlesSolved: 0,
             survivorsEliminated: 0,
             exitActive: false,
@@ -434,6 +436,8 @@
                 this.investigateTimer = 0;
                 this.currentPuzzle = null;
                 this.items = [];
+                this.isHit = false;
+                this.hitTimer = 0;
                 this.skills = {
                     calm: { cooldown: 0, maxCooldown: 300 },
                     hide: { cooldown: 0, maxCooldown: 480 }
@@ -442,6 +446,13 @@
 
             update(map, monster, puzzles, items, exitActive, exitPosition) {
                 if (this.eliminated) return;
+
+                if (this.isHit) {
+                    this.hitTimer--;
+                    if (this.hitTimer <= 0) {
+                        this.isHit = false;
+                    }
+                }
 
                 if (this.invisible) {
                     this.invisibleTimer--;
@@ -506,13 +517,54 @@
                     const dx = this.x - monster.x;
                     const dy = this.y - monster.y;
                     const dist = Math.hypot(dx, dy);
-                    if (dist > 0) {
-                        this.vx = (dx / dist) * CONFIG.AI_SPEED;
-                        this.vy = (dy / dist) * CONFIG.AI_SPEED;
-                    }
-
+                    
                     if (distToMonster < 100 && this.skills.hide.cooldown <= 0) {
                         this.useHide();
+                    }
+                    
+                    const fleeTarget = {
+                        x: this.getCenterX() + (dx / dist) * 200,
+                        y: this.getCenterY() + (dy / dist) * 200
+                    };
+                    
+                    const path = this.findPath(map, fleeTarget);
+                    
+                    if (path && path.length > 1) {
+                        this.moveAlongPath(path);
+                    } else {
+                        const directions = [
+                            {dx: 1, dy: 0},
+                            {dx: -1, dy: 0},
+                            {dx: 0, dy: 1},
+                            {dx: 0, dy: -1}
+                        ];
+                        
+                        let bestDir = null;
+                        let bestDist = -1;
+                        
+                        for (let dir of directions) {
+                            const testX = this.x + dir.dx * CONFIG.TILE_SIZE;
+                            const testY = this.y + dir.dy * CONFIG.TILE_SIZE;
+                            
+                            if (!this.checkCollision(testX, testY, map)) {
+                                const newDist = Math.hypot(
+                                    testX - monster.x,
+                                    testY - monster.y
+                                );
+                                if (newDist > bestDist) {
+                                    bestDist = newDist;
+                                    bestDir = dir;
+                                }
+                            }
+                        }
+                        
+                        if (bestDir) {
+                            this.vx = bestDir.dx * CONFIG.AI_SPEED;
+                            this.vy = bestDir.dy * CONFIG.AI_SPEED;
+                        } else {
+                            this.vx = 0;
+                            this.vy = 0;
+                        }
                     }
                     return;
                 }
@@ -712,6 +764,21 @@
                 ctx.save();
                 
                 if (this.invisible) ctx.globalAlpha = 0.3;
+
+                if (this.isHit) {
+                    ctx.fillStyle = `rgba(255, 0, 0, ${0.3 + Math.sin(this.hitTimer * 0.5) * 0.2})`;
+                    ctx.beginPath();
+                    ctx.arc(drawX + this.width/2, drawY + this.height/2, 
+                           this.width/2 + 10, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    ctx.strokeStyle = '#ff0000';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(drawX + this.width/2, drawY + this.height/2, 
+                           this.width/2 + 5 + Math.sin(this.hitTimer * 0.8) * 3, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
 
                 ctx.fillStyle = '#1a3a5c';
                 ctx.beginPath();
@@ -1048,7 +1115,23 @@
             attack(target) {
                 if (this.attackCooldown > 0) return;
                 target.sanity -= 25;
+                target.isHit = true;
+                target.hitTimer = 30;
                 this.attackCooldown = CONFIG.ATTACK_COOLDOWN / 16;
+                
+                gameState.screenFlash = {
+                    active: true,
+                    color: gameState.playerRole === 'survivor' ? 'rgba(255,0,0,0.4)' : 'rgba(255,100,100,0.2)',
+                    timer: 20
+                };
+                
+                gameState.hitFeedback = {
+                    targetX: target.getCenterX(),
+                    targetY: target.getCenterY(),
+                    active: true,
+                    timer: 30
+                };
+                
                 addMessage('心魔攻击了求生者！', 'warning');
             }
 
@@ -1275,6 +1358,36 @@
                 }
             }
 
+            if (gameState.screenFlash.active) {
+                gameState.screenFlash.timer--;
+                if (gameState.screenFlash.timer <= 0) {
+                    gameState.screenFlash.active = false;
+                }
+            }
+
+            if (gameState.hitFeedback.active) {
+                gameState.hitFeedback.timer--;
+                if (gameState.hitFeedback.timer <= 0) {
+                    gameState.hitFeedback.active = false;
+                }
+            }
+
+            gameState.nearbyPuzzle = null;
+            if (gameState.playerRole === 'survivor' && gameState.player && !gameState.player.eliminated) {
+                for (let puzzle of gameState.puzzles) {
+                    if (!puzzle.solved) {
+                        const dist = Math.hypot(
+                            puzzle.x * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2 - gameState.player.getCenterX(),
+                            puzzle.y * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2 - gameState.player.getCenterY()
+                        );
+                        if (dist < 80) {
+                            gameState.nearbyPuzzle = puzzle;
+                            break;
+                        }
+                    }
+                }
+            }
+
             if (gameState.playerRole === 'monster') {
                 const allSurvivorsEliminated = gameState.aiEntities.every(e => e.eliminated);
                 if (allSurvivorsEliminated) {
@@ -1404,6 +1517,38 @@
 
             if (gameState.player) {
                 gameState.player.draw(ctx, offsetX, offsetY);
+            }
+
+            if (gameState.hitFeedback.active) {
+                const hfX = gameState.hitFeedback.targetX - offsetX;
+                const hfY = gameState.hitFeedback.targetY - offsetY;
+                const progress = 1 - gameState.hitFeedback.timer / 30;
+                
+                ctx.strokeStyle = `rgba(255, 100, 100, ${1 - progress})`;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(hfX, hfY, 30 + progress * 50, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            if (gameState.screenFlash.active) {
+                ctx.fillStyle = gameState.screenFlash.color;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            if (gameState.nearbyPuzzle) {
+                const px = gameState.nearbyPuzzle.x * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2 - offsetX;
+                const py = gameState.nearbyPuzzle.y * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2 - offsetY;
+                
+                ctx.fillStyle = `rgba(74, 158, 255, ${0.3 + Math.sin(Date.now() / 200) * 0.2})`;
+                ctx.beginPath();
+                ctx.arc(px, py, 50, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 16px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('按 E 解开谜题', canvas.width / 2, 80);
             }
 
             renderMinimap();
@@ -1704,17 +1849,9 @@
                     gameState.player.useHide();
                 }
                 if (e.key === 'e' || e.key === 'E') {
-                    for (let puzzle of gameState.puzzles) {
-                        if (!puzzle.solved) {
-                            const dist = Math.hypot(
-                                puzzle.x * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2 - gameState.player.getCenterX(),
-                                puzzle.y * CONFIG.TILE_SIZE + CONFIG.TILE_SIZE/2 - gameState.player.getCenterY()
-                            );
-                            if (dist < 60) {
-                                gameState.player.solvePuzzle(puzzle);
-                                break;
-                            }
-                        }
+                    if (gameState.nearbyPuzzle) {
+                        gameState.player.solvePuzzle(gameState.nearbyPuzzle);
+                        addMessage('正在解开谜题...', 'info');
                     }
                 }
             }
